@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NPM Cable Network</title>
+
+<style>
+body{margin:0;font-family:Arial;background:#0d47a1;color:#fff}
+.card{background:#111;margin:14px;padding:14px;border-radius:14px}
+input,select{
+ width:100%;padding:11px;margin:6px 0;
+ border-radius:10px;border:none;font-size:15px
+}
+button{
+ width:100%;padding:13px;margin-top:8px;
+ border:none;border-radius:28px;
+ background:#7e57c2;color:white;
+ font-size:16px;font-weight:bold
+}
+.row{display:flex;gap:6px}
+.small{font-size:13px;color:#ccc}
+#app{display:none}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div class="card" id="loginBox">
+<h3>🔐 Admin Login</h3>
+<input id="u" placeholder="Username">
+<input id="p" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+<p class="small">Default: admin / admin</p>
+</div>
+
+<!-- APP -->
+<div id="app">
+
+<button onclick="logout()">🚪 Logout</button>
+
+<!-- PASSWORD -->
+<div class="card">
+<h3>🔑 Change Password</h3>
+<input id="oldp" type="password" placeholder="Old Password">
+<input id="newp" type="password" placeholder="New Password">
+<input id="confp" type="password" placeholder="Confirm Password">
+<button onclick="changePass()">Update Password</button>
+</div>
+
+<!-- BILLING -->
+<div class="card">
+<h3>🧾 Billing</h3>
+<input id="cname" placeholder="Customer Name">
+<input id="phone" placeholder="Mobile Number">
+
+<select id="area">
+<option value="">Select Area (Jio Tag)</option>
+<option>Narsipuram – Main Road</option>
+<option>Narsipuram – School Street</option>
+<option>Narsipuram – Colony</option>
+<option>Narsipuram – Temple Area</option>
+</select>
+
+<input id="amt" placeholder="Amount">
+<input id="date" type="date">
+
+<button onclick="saveBill()">Save Bill & Send</button>
+</div>
+
+<!-- CUSTOMERS -->
+<div class="card">
+<h3>📋 Customers</h3>
+<button onclick="showList()">Show List</button>
+<button onclick="exportExcel()">Export Excel</button>
+<button onclick="monthlyPDF()">Monthly PDF</button>
+<div id="list"></div>
+</div>
+
+<!-- DUE -->
+<div class="card">
+<h3>⏰ Due Customers</h3>
+<button onclick="showDue()">Show Due</button>
+<div id="due"></div>
+</div>
+
+<!-- REPORT -->
+<div class="card">
+<h3>📊 Area-wise Report</h3>
+<button onclick="areaReport()">Generate</button>
+<div id="report"></div>
+</div>
+
+</div>
+
+<script>
+/* INIT PASSWORD */
+if(!localStorage.getItem("adminPass"))
+ localStorage.setItem("adminPass","admin");
+
+let editIndex=-1;
+
+/* LOGIN */
+function login(){
+ if(u.value==="admin" && p.value===localStorage.getItem("adminPass")){
+  loginBox.style.display="none";
+  app.style.display="block";
+ } else alert("Wrong login");
+}
+function logout(){
+ app.style.display="none";
+ loginBox.style.display="block";
+}
+
+/* PASSWORD CHANGE */
+function changePass(){
+ if(oldp.value!==localStorage.getItem("adminPass"))
+  return alert("Old password wrong");
+ if(newp.value!==confp.value)
+  return alert("Password not match");
+ localStorage.setItem("adminPass",newp.value);
+ alert("Password updated");
+ oldp.value=newp.value=confp.value="";
+}
+
+/* SAVE BILL + SEND */
+function saveBill(){
+ let d=JSON.parse(localStorage.getItem("data")||"[]");
+ let obj={
+  name:cname.value,
+  phone:phone.value,
+  area:area.value,
+  amt:amt.value,
+  date:date.value
+ };
+ d.push(obj);
+ localStorage.setItem("data",JSON.stringify(d));
+
+ let msg =
+ `NPM Cable Network
+Customer: ${obj.name}
+Amount: ₹${obj.amt}
+Area: ${obj.area}
+Due Date: ${obj.date}`;
+
+ let ch = confirm(
+  "Bill Saved!\n\nOK = Send WhatsApp\nCancel = Send SMS"
+ );
+
+ if(ch){
+  window.open("https://wa.me/91"+obj.phone+
+   "?text="+encodeURIComponent(msg));
+ }else{
+  location.href="sms:"+obj.phone+
+   "?body="+encodeURIComponent(msg);
+ }
+
+ cname.value=phone.value=area.value=amt.value=date.value="";
+}
+
+/* LIST */
+function showList(){
+ let d=JSON.parse(localStorage.getItem("data")||"[]");
+ list.innerHTML=d.map((x,i)=>`
+ <div class="card">
+ 👤 ${x.name}<br>
+ 📞 ${x.phone}<br>
+ 📍 ${x.area}<br>
+ 💰 ₹${x.amt}
+ <div class="row">
+  <button onclick="edit(${i})">Edit</button>
+  <button onclick="del(${i})">Delete</button>
+ </div>
+ </div>`).join("");
+}
+function edit(i){
+ let d=JSON.parse(localStorage.getItem("data"));
+ let x=d[i];
+ cname.value=x.name; phone.value=x.phone;
+ area.value=x.area; amt.value=x.amt; date.value=x.date;
+ editIndex=i;
+}
+function del(i){
+ let d=JSON.parse(localStorage.getItem("data"));
+ d.splice(i,1);
+ localStorage.setItem("data",JSON.stringify(d));
+ showList();
+}
+
+/* DUE */
+function showDue(){
+ let t=new Date();
+ let d=JSON.parse(localStorage.getItem("data")||"[]");
+ due.innerHTML=d.filter(x=>{
+  if(!x.date) return false;
+  let diff=(t-new Date(x.date))/(1000*60*60*24);
+  return diff>30;
+ }).map(x=>`
+ <div class="card">
+ ⚠️ ${x.name} – ₹${x.amt}
+ <button onclick="wa('${x.phone}','${x.name}',${x.amt})">WhatsApp</button>
+ <button onclick="sms('${x.phone}','${x.name}',${x.amt})">SMS</button>
+ </div>`).join("") || "No Due";
+}
+
+/* WA & SMS */
+function wa(p,n,a){
+ let m=`Payment Due\nNPM Cable Network\nCustomer: ${n}\nAmount: ₹${a}`;
+ window.open("https://wa.me/91"+p+"?text="+encodeURIComponent(m));
+}
+function sms(p,n,a){
+ let m=`NPM Cable Network\n${n}, your bill ₹${a} is due.`;
+ location.href="sms:"+p+"?body="+encodeURIComponent(m);
+}
+
+/* AREA REPORT */
+function areaReport(){
+ let d=JSON.parse(localStorage.getItem("data")||"[]");
+ let m={};
+ d.forEach(x=>m[x.area]=(m[x.area]||0)+Number(x.amt||0));
+ report.innerHTML=Object.keys(m)
+ .map(a=>`${a} : ₹${m[a]}`).join("<br>");
+}
+
+/* EXCEL */
+function exportExcel(){
+ let d=JSON.parse(localStorage.getItem("data")||"[]");
+ let csv="Name,Phone,Area,Amount,Date\n";
+ d.forEach(x=>csv+=`${x.name},${x.phone},${x.area},${x.amt},${x.date}\n`);
+ let a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([csv]));
+ a.download="npm_cable_data.csv";
+ a.click();
+}
+
+/* PDF */
+function monthlyPDF(){
+ let d=JSON.parse(localStorage.getItem("data")||"[]");
+ let total=0, txt="NPM Cable Network\nMonthly Report\n\n";
+ d.forEach(x=>{total+=Number(x.amt);txt+=`${x.name} ₹${x.amt}\n`;});
+ txt+=`\nTotal: ₹${total}`;
+ let a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([txt],{type:"application/pdf"}));
+ a.download="Monthly_Report.pdf";
+ a.click();
+}
+</script>
+
+</body>
+</html>
